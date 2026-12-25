@@ -1,0 +1,28 @@
+{
+  "name": "flowguard-sentry-agent-tracing",
+  "version": "2.0.0",
+  "description": "Before/after multi-step treasury AI agent instrumented with Sentry Agent Tracing (@sentry/node v11) for the DEV Community Sentry Agent Tracing Challenge.",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/src/cli.js compare",
+    "compare": "node dist/src/cli.js compare",
+    "run:buggy": "node dist/src/cli.js buggy",
+    "run:fixed": "node dist/src/cli.js fixed",
+    "test": "node --test dist/tests/agent.test.js",
+    "dev:compare": "bun run src/cli.ts compare",
+    "dev:test": "bun test tests/agent.test.ts"
+  },
+  "dependencies": {
+    "@sentry/node": "^11.29.0",
+    "dotenv": "^16.4.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.3"
+  }
+}

@@ -1,0 +1,12 @@
+# Dependencies & build
+node_modules/
+dist/
+
+# Secrets & local environment
+.env
+.env.local
+.env.*.local
+
+# Logs & OS noise
+*.log
+.DS_Store
