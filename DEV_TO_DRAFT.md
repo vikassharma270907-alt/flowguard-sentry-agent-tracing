@@ -1,13 +1,15 @@
 ---
 title: "My Treasury AI Agent Got the Right Answer While Burning 9.5x the Tokens — Here's What Sentry Agent Tracing Caught"
-published: false
+published: true
+published_url: "https://dev.to/vikas_sharma_ffe81cb77741/my-treasury-ai-agent-got-the-right-answer-while-burning-95x-the-tokens-heres-what-sentry-agent-gbk"
+cover_image: "https://dev-to-uploads.s3.us-east-2.amazonaws.com/uploads/articles/v8g2t360q86uytfqin2y.png"
 description: "Instrumenting a multi-step TypeScript treasury agent with @sentry/node v11 Agent Tracing to catch duplicate tool loops, vendor lookup errors, context bloat, and an accidental trace-sharing bug."
 tags: devchallenge, sentrychallenge, ai, observability
 ---
 
 *This is a submission for the [Sentry Agent Tracing Challenge](https://dev.to/challenges/sentry-2026-12-02).*
 
-<!-- TODO before publishing: Add your live demo link/video, optional public GitHub repo URL, and required Sentry dashboard/trace screenshots below. -->
+<!-- Published on DEV.to (AI disclosure: Some AI / AI-assisted) -->
 
 ## What I Built
 
@@ -25,7 +27,6 @@ The tricky part with agents isn't just crashes. Both my buggy `v1-buggy` agent a
 ## Demo
 
 - **Interactive 4-screen trace explorer (live link):** [FlowGuard Treasury Copilot · Sentry Agent Tracing Lab](https://flowguard-treasury-copilot-sentry-agent-tracing-6qg76ujzp5.openbot.site)
-- **2-minute walkthrough video (optional bonus):** `[TODO: add YouTube / Loom link]`
 
 ## Code
 
@@ -111,12 +112,21 @@ Because `query_ledger_history` defaulted to `compact: false`, it returned all 48
 
 ## Traces and Screenshots
 
-<!-- SCREENSHOT PLACEHOLDER 1: Sentry Agents Dashboard (token usage, tool errors, model cost) -->
-> **[Screenshot placeholder 1]** *Insert Sentry Agents Dashboard screenshot showing `v1-buggy` vs `v2-fixed` spans and token reduction.*
+### Sentry Agents Dashboard
 
-<!-- SCREENSHOT PLACEHOLDER 2: Side-by-side Sentry Trace Waterfalls (v1-buggy 18 spans vs v2-fixed 10 spans) -->
-> **[Screenshot placeholder 2]** *Insert side-by-side Sentry Trace Waterfall screenshots:*
-> - **Screenshot note:** Sentry's trace header displays `Errors: 0` (uncaught exceptions only) even though `v1-buggy` contains 2 `span.status:error` tool spans (`VENDOR_ID_FORMAT_MISMATCH`). Expand the red `execute_tool lookup_vendor_policy` span or open the **Tool Errors** view so both failures are visible.
+![Sentry Agents Dashboard showing Estimated Cost $0.0449, 18 Agent Runs, 117 Tool Calls, and Conversations comparing v1-buggy with 2 tool errors vs v2-fixed with 0 errors](https://dev-to-uploads.s3.us-east-2.amazonaws.com/uploads/articles/1xvog66yg3hcx3skkirb.png)
+
+### Side-by-Side Trace Waterfalls (`v1-buggy` vs `v2-fixed`)
+
+> **Screenshot note:** Sentry's trace header displays `Issues 0` (Sentry Issues only) even though `v1-buggy` contains 2 `span.status:error` tool spans (`VENDOR_ID_FORMAT_MISMATCH`). The expanded `lookup_vendor_policy` span panel on the right exposes the failure directly alongside the `v2-fixed` waterfall.
+
+**Before — AWS `v1-buggy` (18 spans, 12.87 ms, `Issues 0` header, `VENDOR_ID_FORMAT_MISMATCH` expanded):**
+
+![Sentry v1-buggy trace waterfall showing 18 spans, 12.87ms, Issues 0 in header, and the expanded lookup_vendor_policy span displaying VENDOR_ID_FORMAT_MISMATCH](https://dev-to-uploads.s3.us-east-2.amazonaws.com/uploads/articles/mby0wu0xp3he7pync6ce.png)
+
+**After — AWS `v2-fixed` (10 spans, 2.26 ms, 0 errors, parallel tool batch):**
+
+![Sentry v2-fixed trace waterfall showing 10 spans, 2.26ms, Issues 0, zero tool errors, and batched parallel reads](https://dev-to-uploads.s3.us-east-2.amazonaws.com/uploads/articles/gv6f45cce3n536cfg2gi.png)
 
 - **AWS `v1-buggy` (18 spans, 12.87 ms in Sentry):** [Trace `966589abcc8b48249bf4555ba972da0a`](https://vikas-sharma-ao.sentry.io/explore/traces/trace/966589abcc8b48249bf4555ba972da0a)
 - **AWS `v2-fixed` (10 spans, 2.26 ms in Sentry):** [Trace `868f9970b57e481e8a7d09cce51ab037`](https://vikas-sharma-ao.sentry.io/explore/traces/trace/868f9970b57e481e8a7d09cce51ab037)
@@ -126,14 +136,16 @@ Because `query_ledger_history` defaulted to `compact: false`, it returned all 48
 - **Stripe `v2-fixed` (10 spans, 1.59 ms in Sentry):** [Trace `e2cc7d8c3edc489d8e02cd1a20dc3401`](https://vikas-sharma-ao.sentry.io/explore/traces/trace/e2cc7d8c3edc489d8e02cd1a20dc3401)
 - **All agent runs:** [Sentry Explore (`gen_ai.invoke_agent`)](https://vikas-sharma-ao.sentry.io/explore/traces/?query=span.op%3Agen_ai.invoke_agent&project=4512663731961936)
 
-<!-- SCREENSHOT PLACEHOLDER 3: Sentry Conversations Replay showing tool call + result thread -->
-> **[Screenshot placeholder 3]** *Insert Sentry Conversations replay screenshot showing grouped multi-turn messages.*
+### Sentry Conversations Replay
+
+![Sentry Conversations Replay for AWS v1-buggy showing 7 LLM calls, 28K tokens, 2 failed lookup_vendor_policy calls, duplicate get_account_balance calls, and thinking steps](https://dev-to-uploads.s3.us-east-2.amazonaws.com/uploads/articles/1m2af735bfjyqjv1icb8.png)
 
 ## Bonus
 
-- **Broken tool calls caught:** `lookup_vendor_policy` failed twice per invoice (`6` total tool errors across 3 invoices in `v1-buggy`) with `VENDOR_ID_FORMAT_MISMATCH` while returning a misleading `Errors: 0` exception count in the trace header.
+- **Broken tool calls caught:** `lookup_vendor_policy` failed twice per invoice (`6` total tool errors across 3 invoices in `v1-buggy`) with `VENDOR_ID_FORMAT_MISMATCH` while showing a misleading `Issues 0` count in the trace header.
 - **Wasted tokens spotted:** Dumping 48 raw ledger rows twice pushed turn 6 past **10,100 input tokens** on every invoice — an invisible **9.5x token burn** (`28,207` vs `2,967` on AWS) despite identical final verdicts.
 - **Conversations & trace-isolation catch:** Using `Sentry.setConversationId()` + `Sentry.setUser()` groups each multi-turn review cleanly in **Sentry Conversations**. On my very first multi-scenario CLI run, all 6 agent invocations printed the **exact same Sentry `trace_id`** (`3a26391d6b5047d393159454b0d43a7f`) because `@sentry/node` reuses the active propagation context inside one process. Wrapping each run in `Sentry.withIsolationScope()` and `Sentry.startNewTrace()` gave every run its own isolated trace and Conversation ID.
+- **Live provider test (`gemini-3.5-flash-lite`):** To verify the same spans against a real LLM API, I also ran the AWS `$8,400` invoice in `AGENT_MODE=live` through Gemini's OpenAI-compatible endpoint under `SENTRY_ENVIRONMENT=live-gemini-test` (keeping the replay benchmark separate). Both initial runs returned `ESCALATE`, flushed 13 spans each (`10` agent spans + `3` `POST generativelanguage.googleapis.com` spans, `Errors: 0`), and reported `2,989` tokens in `2,816 ms` (`v1-buggy`, [trace](https://vikas-sharma-ao.sentry.io/explore/traces/trace/36d65700f96443dfb9f59bd9f2873c8c)) and `2,936` tokens in `2,706 ms` (`v2-fixed`, [trace](https://vikas-sharma-ao.sentry.io/explore/traces/trace/0978c7434df440bc8285d28df8970f19)). Gemini normalized the vendor ID and passed `compact: true` on its own even in `v1-buggy`, which is why the deterministic replay harness stays useful for reproducing the `18 -> 10` bug. The live test also caught a hardcoded `gen_ai.provider.name: "openai"` attribute, now auto-detected from `OPENAI_BASE_URL` / `AGENT_MODEL` (`google_genai` for Gemini per `@sentry/node` v11) with an optional `AGENT_PROVIDER` override and verified on a follow-up live `v2-fixed` run ([trace `04e20931`](https://vikas-sharma-ao.sentry.io/explore/traces/trace/04e20931d01242d5a7d808d33e598ed1), `13` spans, `3,111` tokens, `4,613 ms`). An earlier HTTP `404` when trying retired `gemini-2.5-flash` also surfaced a misleading `"OpenAI API error"` prefix on non-OpenAI errors; commit [`a319e12`](https://github.com/vikassharma270907-alt/flowguard-sentry-agent-tracing/commit/a319e12d338806789ca87ab8bb0eab83770140b2) adds provider-aware JSON error unwrapping (`formatProviderApiError`), and the test alert is resolved in Sentry.
 
 ## Takeaway
 
