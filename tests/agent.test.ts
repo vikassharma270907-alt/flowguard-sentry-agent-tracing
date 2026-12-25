@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { DEMO_SCENARIOS } from "../src/data/ledger.js";
-import { calculateEstimatedCostUsd, inferProviderName } from "../src/agent/model.js";
+import {
+  calculateEstimatedCostUsd,
+  formatProviderApiError,
+  inferProviderName,
+} from "../src/agent/model.js";
 import { runTreasuryAgent } from "../src/agent/runner.js";
 import { auditSpans } from "../src/agent/span-audit.js";
 import { normalizeVendorId } from "../src/agent/tools.js";
@@ -512,5 +516,26 @@ describe("FlowGuard Treasury Copilot + Sentry Agent Tracing", () => {
       if (prevBase === undefined) delete process.env.OPENAI_BASE_URL;
       else process.env.OPENAI_BASE_URL = prevBase;
     }
+  });
+
+  it("formats provider API errors cleanly without misleading OpenAI label or raw JSON arrays", () => {
+    const geminiBody = JSON.stringify([
+      { error: { code: 404, message: "Model gemini-2.5-flash\nis unavailable." } },
+    ]);
+    assert.equal(
+      formatProviderApiError("google_genai", 404, geminiBody),
+      "google_genai API error 404: Model gemini-2.5-flash is unavailable.",
+    );
+
+    const openaiBody = JSON.stringify({ error: { message: "Rate limit reached" } });
+    assert.equal(
+      formatProviderApiError("openai", 429, openaiBody),
+      "openai API error 429: Rate limit reached",
+    );
+
+    assert.equal(
+      formatProviderApiError("google_genai", 502, "Bad   gateway\nerror"),
+      "google_genai API error 502: Bad gateway error",
+    );
   });
 });

@@ -133,6 +133,33 @@ export function inferProviderName(
   return "openai";
 }
 
+export function formatProviderApiError(
+  provider: string,
+  status: number,
+  rawBody: string,
+): string {
+  let detail = rawBody;
+  try {
+    const parsed = JSON.parse(rawBody) as unknown;
+    const item = Array.isArray(parsed) ? parsed[0] : parsed;
+    if (item && typeof item === "object") {
+      const obj = item as { error?: { message?: unknown } | unknown; message?: unknown };
+      if (obj.error && typeof obj.error === "object" && "message" in obj.error) {
+        const msg = (obj.error as { message?: unknown }).message;
+        if (typeof msg === "string" && msg.trim()) detail = msg;
+      } else if (typeof obj.error === "string" && obj.error.trim()) {
+        detail = obj.error;
+      } else if (typeof obj.message === "string" && obj.message.trim()) {
+        detail = obj.message;
+      }
+    }
+  } catch {
+    // Keep raw text when response body is not JSON.
+  }
+  const cleanDetail = detail.replace(/\s+/g, " ").trim().slice(0, 300);
+  return `${provider} API error ${status}: ${cleanDetail}`;
+}
+
 export async function callLiveOpenAIChat(params: {
   model: string;
   systemInstructions: string;
@@ -204,9 +231,10 @@ export async function callLiveOpenAIChat(params: {
     }),
   });
 
+  const requestProvider = inferProviderName(baseUrl, params.model, process.env.AGENT_PROVIDER);
   if (!response.ok) {
     const body = await response.text();
-    throw new Error(`OpenAI API error ${response.status}: ${body.slice(0, 300)}`);
+    throw new Error(formatProviderApiError(requestProvider, response.status, body));
   }
 
   const data = (await response.json()) as {
