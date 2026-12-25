@@ -104,6 +104,35 @@ export async function sleepIfConfigured(ms: number): Promise<void> {
   }
 }
 
+export function inferProviderName(
+  baseUrl?: string,
+  model?: string,
+  explicitProvider?: string,
+): string {
+  const override = explicitProvider?.trim();
+  if (override) return override;
+
+  const normalizedUrl = (baseUrl ?? "").trim();
+  if (normalizedUrl) {
+    try {
+      const host = new URL(normalizedUrl).hostname.toLowerCase();
+      if (host === "generativelanguage.googleapis.com") return "google_genai";
+      if (host.endsWith("aiplatform.googleapis.com")) return "gcp.vertex_ai";
+      if (host === "api.anthropic.com") return "anthropic";
+      if (host === "api.openai.com") return "openai";
+      if (host === "openrouter.ai" || host.endsWith(".openrouter.ai")) return "openrouter";
+      if (host === "api.groq.com") return "groq";
+    } catch {
+      // Ignore malformed URL and fall through to model check / default.
+    }
+  }
+
+  if ((model ?? "").toLowerCase().includes("gemini")) {
+    return "google_genai";
+  }
+  return "openai";
+}
+
 export async function callLiveOpenAIChat(params: {
   model: string;
   systemInstructions: string;
@@ -243,10 +272,12 @@ export async function callLiveOpenAIChat(params: {
   const outputTokens = Number.isFinite(rawOutput) ? Math.max(0, rawOutput) : 0;
   const totalTokens = inputTokens + outputTokens;
 
+  const responseModel = data.model ?? params.model;
+
   return {
     id: data.id ?? "chatcmpl-live",
-    model: data.model ?? params.model,
-    provider: "openai",
+    model: responseModel,
+    provider: inferProviderName(baseUrl, responseModel, process.env.AGENT_PROVIDER),
     finishReason: toolCalls.length > 0 ? "tool_calls" : "stop",
     text,
     toolCalls,

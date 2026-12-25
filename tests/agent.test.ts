@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { DEMO_SCENARIOS } from "../src/data/ledger.js";
-import { calculateEstimatedCostUsd } from "../src/agent/model.js";
+import { calculateEstimatedCostUsd, inferProviderName } from "../src/agent/model.js";
 import { runTreasuryAgent } from "../src/agent/runner.js";
 import { auditSpans } from "../src/agent/span-audit.js";
 import { normalizeVendorId } from "../src/agent/tools.js";
@@ -446,6 +446,71 @@ describe("FlowGuard Treasury Copilot + Sentry Agent Tracing", () => {
       globalThis.fetch = prevFetch;
       if (prevKey === undefined) delete process.env.OPENAI_API_KEY;
       else process.env.OPENAI_API_KEY = prevKey;
+    }
+  });
+
+  it("infers gen_ai.provider.name dynamically instead of hardcoding openai", async () => {
+    assert.equal(inferProviderName("https://api.openai.com/v1", "gpt-4o-mini"), "openai");
+    assert.equal(
+      inferProviderName("https://generativelanguage.googleapis.com/v1beta/openai", "gemini-3.5-flash-lite"),
+      "google_genai",
+    );
+    assert.equal(
+      inferProviderName("https://us-central1-aiplatform.googleapis.com/v1", "gemini-3.5-flash-lite"),
+      "gcp.vertex_ai",
+    );
+    assert.equal(inferProviderName("https://api.anthropic.com/v1", "claude-sonnet-4"), "anthropic");
+    assert.equal(inferProviderName("https://custom-proxy.example/v1", "gemini-3.5-flash-lite"), "google_genai");
+    assert.equal(inferProviderName("https://custom-proxy.example/v1", "my-model", "custom_provider"), "custom_provider");
+
+    // Verify replay stays "openai" while live Gemini emits "google_genai" on gen_ai.chat spans.
+    const replayRes = await runTreasuryAgent({
+      version: "v2-fixed",
+      scenario: DEMO_SCENARIOS[0],
+      mode: "replay",
+      simulateDelayMs: 0,
+    });
+    const replayChat = replayRes.spans.find((s) => s.op === "gen_ai.chat");
+    assert.equal(replayChat?.attributes["gen_ai.provider.name"], "openai");
+
+    const prevFetch = globalThis.fetch;
+    const prevKey = process.env.OPENAI_API_KEY;
+    const prevBase = process.env.OPENAI_BASE_URL;
+    try {
+      process.env.OPENAI_API_KEY = "test-key";
+      process.env.OPENAI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai";
+      globalThis.fetch = (async () =>
+        new Response(
+          JSON.stringify({
+            id: "cmpl_gemini_prov",
+            model: "gemini-3.5-flash-lite",
+            choices: [
+              {
+                finish_reason: "stop",
+                message: { role: "assistant", content: "VERDICT: APPROVE" },
+              },
+            ],
+            usage: { prompt_tokens: 40, completion_tokens: 8, total_tokens: 48 },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        )) as typeof fetch;
+
+      const liveRes = await runTreasuryAgent({
+        version: "v2-fixed",
+        scenario: DEMO_SCENARIOS[1],
+        mode: "live",
+        model: "gemini-3.5-flash-lite",
+        simulateDelayMs: 0,
+      });
+      const liveChat = liveRes.spans.find((s) => s.op === "gen_ai.chat");
+      assert.equal(liveChat?.attributes["gen_ai.provider.name"], "google_genai");
+      assert.equal(liveRes.spanAudit.passed, true);
+    } finally {
+      globalThis.fetch = prevFetch;
+      if (prevKey === undefined) delete process.env.OPENAI_API_KEY;
+      else process.env.OPENAI_API_KEY = prevKey;
+      if (prevBase === undefined) delete process.env.OPENAI_BASE_URL;
+      else process.env.OPENAI_BASE_URL = prevBase;
     }
   });
 });

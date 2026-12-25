@@ -9,6 +9,7 @@ import {
 import {
   buildReplayUsage,
   callLiveOpenAIChat,
+  inferProviderName,
   sleepIfConfigured,
   type GenAiMessage,
   type ModelTurnResponse,
@@ -145,6 +146,10 @@ export async function runTreasuryAgent(options: RunOptions): Promise<RunMetrics>
     throw new Error("OPENAI_API_KEY is required when AGENT_MODE=live");
   }
   const model = options.model ?? process.env.AGENT_MODEL ?? "gpt-4o-mini";
+  const providerName =
+    mode === "live"
+      ? inferProviderName(process.env.OPENAI_BASE_URL, model, process.env.AGENT_PROVIDER)
+      : "openai";
   const conversationId =
     options.conversationId ?? `conv_${options.scenario.id}_${options.version}_${randomUUID().slice(0, 8)}`;
   const simulateDelayMs =
@@ -270,7 +275,7 @@ export async function runTreasuryAgent(options: RunOptions): Promise<RunMetrics>
         const startAttrs: Record<string, string | number | boolean> = {
           "gen_ai.operation.name": "chat",
           "gen_ai.request.model": model,
-          "gen_ai.provider.name": "openai",
+          "gen_ai.provider.name": providerName,
           "gen_ai.agent.name": "FlowGuard Treasury Copilot",
           "gen_ai.pipeline.name": "treasury-approval-pipeline",
           "gen_ai.conversation.id": conversationId,
@@ -345,6 +350,7 @@ export async function runTreasuryAgent(options: RunOptions): Promise<RunMetrics>
             totalOutputTokens += response.usage.outputTokens;
 
             const responseAttrs: Record<string, string | number | boolean> = {
+              "gen_ai.provider.name": response.provider,
               "gen_ai.response.model": response.model,
               "gen_ai.response.id": response.id,
               "gen_ai.output.messages": JSON.stringify(response.outputMessages),
